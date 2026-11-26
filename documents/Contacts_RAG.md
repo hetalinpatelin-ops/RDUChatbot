@@ -630,9 +630,6 @@
 ## Dahlia Hall
 - **Mobile:** (646) 322-7010
 
-## Daily Obs Call
-- **Mobile:** (408) 650-3123,,223011493#
-
 ## Dana Serao
 - **Mobile:** (732) 688-9520
 
@@ -641,9 +638,6 @@
 
 ## Daniel Goltz
 - **Mobile:** (301) 675-4798
-
-## Daniel Levin
-- **Email:** 11danlevin@gmail.com
 
 ## Daniel Miles Heme/onc
 - **Mobile:** (929) 237-5035
