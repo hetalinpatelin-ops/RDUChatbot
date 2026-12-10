@@ -11,6 +11,11 @@ google-genai>=1.0,<2
 openai>=1.40,<2
 python-dotenv>=1.0,<2
 
+# FastAPI (for Compute Engine deployment)
+fastapi>=0.104,<1
+uvicorn[standard]>=0.24,<1
+python-multipart>=0.0.6,<1
+
 # Google APIs (Drive/OAuth - local admin only)
 google-api-python-client>=2.140,<3
 google-auth-oauthlib>=1.2,<2

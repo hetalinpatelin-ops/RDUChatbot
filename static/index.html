@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RDU Knowledge Base Chatbot</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; line-height: 1.6; }
+  .container { max-width: 800px; margin: 0 auto; padding: 20px; }
+  header { background: #1a1a2e; color: #fff; padding: 20px; border-radius: 8px 8px 0 0; margin-bottom: 20px; }
+  header h1 { font-size: 1.5rem; }
+  header p { opacity: 0.8; font-size: 0.9rem; margin-top: 4px; }
+  .chat-box { background: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); height: 500px; overflow: hidden; display: flex; flex-direction: column; margin-bottom: 20px; }
+  .messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .message { max-width: 80%; padding: 12px 16px; border-radius: 12px; animation: fadeIn 0.3s ease; }
+  .message.user { align-self: flex-end; background: #1a1a2e; color: #fff; border-bottom-right-radius: 2px; }
+  .message.assistant { align-self: flex-start; background: #f0f0f0; color: #333; border-bottom-left-radius: 2px; }
+  .sources { font-size: 0.8rem; color: #666; margin-top: 8px; border-top: 1px solid #ddd; padding-top: 8px; }
+  .input-area { display: flex; gap: 10px; padding: 16px; border-top: 1px solid #eee; background: #fff; }
+  input[type="text"] { flex: 1; padding: 12px 16px; border: 1px solid #ddd; border-radius: 24px; font-size: 14px; outline: none; }
+  input[type="text"]:focus { border-color: #1a1a2e; }
+  button { padding: 12px 24px; border: none; border-radius: 24px; background: #1a1a2e; color: #fff; font-size: 14px; cursor: pointer; font-weight: 500; }
+  button:hover { background: #2a2a4e; }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .status-bar { padding: 10px; font-size: 0.85rem; color: #666; background: #fff; border-radius: 8px; border: 1px solid #eee; margin-bottom: 20px; }
+  .status-ok { color: #2ecc71; }
+  .status-err { color: #e74c3c; }
+  .admin-panel { background: #fff; border: 1px solid #eee; border-radius: 8px; padding: 20px; margin-top: 20px; }
+  .admin-panel h3 { margin-bottom: 12px; color: #1a1a2e; }
+  .admin-panel button { background: #e74c3c; }
+  .admin-panel button:hover { background: #c0392b; }
+  .hidden { display: none; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .typing { font-style: italic; color: #999; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>RDU Knowledge Base Chatbot</h1>
+    <p>Ask questions about your documents. Powered by RAG + FastAPI.</p>
+  </header>
+
+  <div class="status-bar" id="statusBar">
+    <span id="statusText">Checking server...</span>
+  </div>
+
+  <div class="chat-box">
+    <div class="messages" id="messages">
+      <div class="message assistant">Hello! I'm your knowledge base assistant. Ask me anything about your documents.</div>
+    </div>
+    <div class="input-area">
+      <input type="text" id="queryInput" placeholder="Ask a question about your documents..." disabled>
+      <button id="sendBtn" disabled>Send</button>
+    </div>
+  </div>
+
+  <div class="admin-panel">
+    <h3>Admin Controls</h3>
+    <p><strong>API Key:</strong> <input type="password" id="apiKey" placeholder="Gemini API key" style="width: 250px; padding: 6px; margin-right: 10px;"></p>
+    <button onclick="setupLLM('gemini')">Setup Gemini</button>
+    <button onclick="ingestDocuments()">Ingest Documents</button>
+    <button onclick="showStats()">Stats</button>
+    <button onclick="toggleFeedback()">Feedback</button>
+  </div>
+
+  <div id="feedbackPanel" class="hidden" style="margin-top: 15px; background: #fff; border: 1px solid #eee; border-radius: 8px; padding: 15px;">
+    <h3 style="margin-bottom: 10px;">Feedback Log</h3>
+    <div id="feedbackList"></div>
+    <div style="margin-top: 10px;">
+      <textarea id="newFeedback" placeholder="Add feedback..." rows="2" style="width: 100%; padding: 8px; margin-bottom: 8px;"></textarea>
+      <button onclick="addFeedback()" style="background: #27ae60;">Add Feedback</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = '';
+let isAdmin = false;
+
+async function checkHealth() {
+  try {
+    const res = await fetch(`${API_BASE}/health`);
+    const data = await res.json();
+    const bar = document.getElementById('statusBar');
+    const text = document.getElementById('statusText');
+    if (data.rag_ready) {
+      bar.className = 'status-bar';
+      text.innerHTML = '<span class="status-ok">●</span> Server healthy - RAG ready';
+    } else {
+      text.innerHTML = '<span class="status-err">●</span> Server running - RAG not initialized';
+    }
+    document.getElementById('queryInput').disabled = false;
+    document.getElementById('sendBtn').disabled = false;
+  } catch (e) {
+    document.getElementById('statusText').innerHTML = '<span class="status-err">●</span> Server unreachable';
+  }
+}
+
+async function sendMessage() {
+  const input = document.getElementById('queryInput');
+  const query = input.value.trim();
+  if (!query) return;
+  input.disabled = true;
+  document.getElementById('sendBtn').disabled = true;
+
+  addMessage('user', query);
+  input.value = '';
+
+  const typing = addMessage('assistant', '', true);
+
+  try {
+    const res = await fetch(`${API_BASE}/chat`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query, n_results: 6, max_distance: 2.5})
+    });
+    const data = await res.json();
+    typing.remove();
+    addMessage('assistant', data.response, false, data.sources || []);
+  } catch (e) {
+    typing.remove();
+    addMessage('assistant', 'Error: Could not connect to server.');
+  } finally {
+    input.disabled = false;
+    document.getElementById('sendBtn').disabled = false;
+    input.focus();
+  }
+}
+
+function addMessage(role, text, typing = false, sources = []) {
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+  if (typing) div.classList.add('typing');
+  div.innerHTML = text;
+  if (sources.length > 0) {
+    div.innerHTML += `<div class="sources">Sources: ${sources.join(', ')}</div>`;
+  }
+  document.getElementById('messages').appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+function scrollToBottom() {
+  const el = document.getElementById('messages');
+  el.scrollTop = el.scrollHeight;
+}
+
+async function setupLLM(provider) {
+  const key = document.getElementById('apiKey').value.trim();
+  if (!key) { alert('Please enter an API key'); return; }
+  try {
+    const res = await fetch(`${API_BASE}/setup-llm`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({provider, api_key: key})
+    });
+    const data = await res.json();
+    if (data.success) {
+      isAdmin = true;
+      alert(`LLM configured: ${data.message}`);
+      document.getElementById('feedbackPanel').classList.remove('hidden');
+      loadFeedback();
+    } else {
+      alert('Setup failed: ' + (data.detail || 'unknown'));
+    }
+  } catch (e) {
+    alert('Error: ' + e.message);
+  }
+}
+
+async function ingestDocuments() {
+  try {
+    const res = await fetch(`${API_BASE}/ingest`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({folder_path: 'documents'})
+    });
+    const data = await res.json();
+    alert(`Ingested: ${data.processed} docs, ${data.failed} failed, ${data.chunks_added} chunks`);
+  } catch (e) {
+    alert('Ingest error: ' + e.message);
+  }
+}
+
+async function showStats() {
+  try {
+    const res = await fetch(`${API_BASE}/stats`);
+    const data = await res.json();
+    alert(`Files: ${data.total_files}\nChunks: ${data.total_chunks}\nModel: ${data.model_name}`);
+  } catch (e) {
+    alert('Stats error: ' + e.message);
+  }
+}
+
+async function loadFeedback() {
+  try {
+    const res = await fetch(`${API_BASE}/feedback?limit=20`);
+    const data = await res.json();
+    const el = document.getElementById('feedbackList');
+    el.innerHTML = data.map(f => `<div style="padding:8px; border-bottom:1px solid #eee; font-size:0.9rem;"><strong>${f.timestamp}</strong>: ${f.feedback_text}</div>`).join('') || '<p>No feedback yet.</p>';
+  } catch (e) {
+    document.getElementById('feedbackList').innerHTML = '<p>Error loading feedback.</p>';
+  }
+}
+
+function toggleFeedback() {
+  const el = document.getElementById('feedbackPanel');
+  el.classList.toggle('hidden');
+  if (!el.classList.contains('hidden')) loadFeedback();
+}
+
+async function addFeedback() {
+  const textarea = document.getElementById('newFeedback');
+  const text = textarea.value.trim();
+  if (!text) return;
+  try {
+    await fetch(`${API_BASE}/feedback`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text, source: 'user_feedback'})
+    });
+    textarea.value = '';
+    loadFeedback();
+  } catch (e) {
+    alert('Error adding feedback: ' + e.message);
+  }
+}
+
+document.getElementById('queryInput').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') sendMessage();
+});
+document.getElementById('sendBtn').addEventListener('click', sendMessage);
+
+checkHealth();
+setInterval(checkHealth, 30000);
+</script>
+</body>
+</html>
