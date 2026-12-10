@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   kb-api:
     build: .
@@ -18,8 +16,6 @@ services:
       - ./data:/app/data
       - ./documents:/app/documents
       - ./.env:/app/.env
-    depends_on:
-      - kb-nginx
 
   kb-nginx:
     image: nginx:alpine
