@@ -11,8 +11,14 @@ from typing import List, Dict, Optional
 from pathlib import Path
 
 import fitz  # PyMuPDF
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseDownload
+try:
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaIoBaseDownload
+    HAS_GOOGLE_API = True
+except ImportError:
+    build = None
+    MediaIoBaseDownload = None
+    HAS_GOOGLE_API = False
 import io
 from docx import Document as DocxDocument
 
